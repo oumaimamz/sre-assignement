@@ -1,6 +1,6 @@
 fastapi
 uvicorn
-pyjwt
+pyjwt[crypto]
 python-multipart
 psycopg2-binary
 sqlalchemy
