@@ -1,0 +1,81 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: sre_app
+      POSTGRES_USER: sre_user
+      POSTGRES_PASSWORD: sre_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sre_user -d sre_app"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sre_network
+
+  auth-service:
+    build: ./auth-service
+    ports:
+      - "8080:8080"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: sre_app
+      DB_USER: sre_user
+      DB_PASSWORD: sre_password
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - sre_network
+
+  api-service:
+    build: ./api-service
+    ports:
+      - "3000:3000"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: sre_app
+      DB_USER: sre_user
+      DB_PASSWORD: sre_password
+    volumes:
+      - ./auth-service/keys:/app/keys:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - sre_network
+
+  image-service:
+    build: ./image-service
+    ports:
+      - "8000:8000"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: sre_app
+      DB_USER: sre_user
+      DB_PASSWORD: sre_password
+    volumes:
+      - ./image-service/uploads:/app/uploads
+      - ./auth-service/keys:/app/keys:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - sre_network
+
+volumes:
+  postgres_data:
+
+networks:
+  sre_network:
+    driver: bridge 
