@@ -21,7 +21,10 @@ type User struct {
 func main() {
 	initDB()
 	defer db.Close()
-	
+	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+        w.WriteHeader(http.StatusOK)
+        fmt.Fprintf(w, "ok")
+    })
 	http.HandleFunc("/login", LoginHandler)
 	http.HandleFunc("/register", RegisterHandler)
 	fmt.Println("Auth service running on :8080")

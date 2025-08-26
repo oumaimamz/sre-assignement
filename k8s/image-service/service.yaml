@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: image-service
+  namespace: sre-app
+spec:
+  selector:
+    app: image-service
+  ports:
+    - port: 8000
+      targetPort: 8000

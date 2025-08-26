@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sre-config
+  namespace: sre-app
+data:
+  DB_HOST: "postgres"
+  DB_PORT: "5432"
+  DB_NAME: "sre_app"
+  DB_USER: "sre_user"

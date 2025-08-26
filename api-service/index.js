@@ -4,6 +4,10 @@ const usersRouter = require('./routes/users');
 
 app.use(express.json());
 
+app.get('/health', (req, res) => {
+    res.status(200).send('ok');
+});
+
 // Routes
 app.use('/users', usersRouter);
 
