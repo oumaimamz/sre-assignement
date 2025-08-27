@@ -1,189 +1,106 @@
-# SRE Microservices with Shared Database
+# مشروع SRE – تطبيق ثلاثي الخدمات مع قاعدة بيانات وS3
 
-This project consists of three microservices that share a PostgreSQL database:
+## نظرة عامة
+هذا المشروع عبارة عن بيئة تجريبية لتطبيق مكوّن من ثلاث خدمات (Services) ، مع قاعدة بيانات PostgreSQL لتخزين البيانات الوصفية، وخدمة AWS S3 لتخزين الصور.  
 
-## Services
+## المكوّنات الرئيسية
+- **auth-service**: مسؤول عن تسجيل الدخول وإدارة الـ JWT Tokens.
+- **API-service**: مسؤول عن إدارة بيانات المستخدمين.
+- **image-service**: مسؤول عن رفع/استرجاع الصور مع تخزين البيانات الوصفية في قاعدة البيانات، والملفات في S3.
+- **PostgreSQL**: قاعدة بيانات لتخزين البيانات الوصفية للمستخدمين والصور.
+- **S3**: تخزين الكائنات (Object Storage) للصور.
+- **Prometheus**: لجمع المترّيات (metrics) من الخدمات.
+- **Grafana**: لعرض المترّيات ولوحات التحكم.
 
-1. **Auth Service** (Go) - Port 8080
-   - User authentication and registration
-   - JWT token generation
-   - User management
+## البنية التحتية (Infrastructure Layout)
+- تم نشر جميع الخدمات داخل Kubernetes Namespace واحد.
+- قاعدة البيانات (Postgres) وS3 موجودة في نفس الـ Namespace لضمان سهولة التواصل.
+- Prometheus وGrafana يعملان في Namespace منفصل (monitoring).
+- تم إعداد **NetworkPolicies** لضبط حركة المرور بين الخدمات حسب أفضل الممارسات:
+  - كل خدمة تستطيع التواصل فقط مع الخدمات التي تحتاج إليها.
+  - قاعدة البيانات محمية بحيث تستقبل الاتصالات فقط من الخدمات المصرح لها.
 
-2. **API Service** (Node.js) - Port 3000
-   - Protected API endpoints
-   - User profile management
-   - Image metadata retrieval
+## طريقة التشغيل
+## سيناريوهات الفشل والتعامل التلقائي
 
-3. **Image Service** (Python/FastAPI) - Port 8000
-   - Image upload and download
-   - File storage management
-   - Image metadata storage
+### 1. توقف قاعدة البيانات (PostgreSQL)
+**الوصف:**  
+- قاعدة البيانات تتوقف فجأة بسبب خطأ أو إعادة تشغيل.  
+- الخدمات الأخرى تعتمد على DB لإكمال الطلبات، وبالتالي ستفشل أي عمليات تعتمد عليها.
 
-## Database Schema
-
-The shared PostgreSQL database contains:
-
-- **users** - User accounts with hashed passwords
-- **images** - Image metadata linked to users
-- **user_sessions** - Active user sessions
-
-## Quick Start
-
-### Prerequisites
-
-- Docker and Docker Compose
-- Make sure ports 3000, 8000, 8080, and 5432 are available
-
-### Running the Services
-
-1. **Start all services with database:**
-   ```bash
-   docker-compose up --build
-   ```
-
-2. **Or start services individually:**
-   ```bash
-   # Start database first
-   docker-compose up postgres -d
-   
-   # Then start services
-   docker-compose up auth-service api-service image-service
-   ```
-
-### API Endpoints
-
-#### Auth Service (http://localhost:8080)
-
-- `POST /login` - User login
-  ```json
-  {
-    "username": "alice",
-    "password": "password123"
-  }
-  ```
-
-- `POST /register` - User registration
-  ```json
-  {
-    "username": "newuser",
-    "password": "password123",
-    "email": "user@example.com"
-  }
-  ```
-
-#### API Service (http://localhost:3000)
-
-- `GET /users` - Get user profile (requires JWT token)
-- `GET /users/images` - Get user's images (requires JWT token)
-
-#### Image Service (http://localhost:8000)
-
-- `POST /upload/` - Upload image (requires JWT token)
-- `GET /download/{filename}` - Download image (requires JWT token)
-
-### Testing the Services
-
-1. **Register a new user:**
-   ```bash
-   curl -X POST http://localhost:8080/register \
-     -H "Content-Type: application/json" \
-     -d '{"username":"testuser","password":"password123","email":"test@example.com"}'
-   ```
-
-2. **Login to get JWT token:**
-   ```bash
-   curl -X POST http://localhost:8080/login \
-     -H "Content-Type: application/json" \
-     -d '{"username":"testuser","password":"password123"}'
-   ```
-
-3. **Use the token to access protected endpoints:**
-   ```bash
-   curl -X GET http://localhost:3000/users \
-     -H "Authorization: Bearer YOUR_JWT_TOKEN"
-   ```
-
-4. **Upload an image:**
-   ```bash
-   curl -X POST http://localhost:8000/upload/ \
-     -H "Authorization: Bearer YOUR_JWT_TOKEN" \
-     -F "file=@/path/to/your/image.jpg"
-   ```
-
-### Database Connection
-
-All services connect to the same PostgreSQL database with these credentials:
-- Host: `postgres` (when using Docker) or `localhost` (local development)
-- Port: `5432`
-- Database: `sre_app`
-- Username: `sre_user`
-- Password: `sre_password`
-
-### Development
-
-#### Local Development (without Docker)
-
-1. **Start PostgreSQL locally:**
-   ```bash
-   # Install PostgreSQL and create database
-   createdb sre_app
-   psql sre_app < database/init.sql
-   ```
-
-2. **Set environment variables:**
-   ```bash
-   export DB_HOST=localhost
-   export DB_PORT=5432
-   export DB_NAME=sre_app
-   export DB_USER=sre_user
-   export DB_PASSWORD=sre_password
-   ```
-
-3. **Run services individually:**
-   ```bash
-   # Auth service
-   cd auth-service && go run .
-
-   # API service
-   cd api-service && npm install && npm start
-
-   # Image service
-   cd image-service && pip install -r requirements.txt && uvicorn main:app --reload
-   ```
-
-### Troubleshooting
-
-1. **Database connection issues:**
-   - Ensure PostgreSQL is running
-   - Check environment variables
-   - Verify database credentials
-
-2. **JWT token issues:**
-   - RSA keys are auto-generated in Docker
-   - For local development, generate keys manually:
-     ```bash
-     openssl genrsa -out auth-service/keys/private.key 2048
-     openssl rsa -in auth-service/keys/private.key -pubout -out auth-service/keys/public.key
-     ```
-
-3. **Port conflicts:**
-   - Change ports in `docker-compose.yml` if needed
-   - Update service URLs accordingly
-
-### Architecture
-
+**كيفية المحاكاة:**  
+```bash
+kubectl delete pod <postgres-pod-name> -n db-namespace
 ```
-┌─────────────┐    ┌─────────────┐    ┌─────────────┐
-│ Auth Service│    │ API Service │    │Image Service│
-│   (Go)      │    │ (Node.js)   │    │ (Python)    │
-└──────┬──────┘    └──────┬──────┘    └──────┬──────┘
-       │                  │                  │
-       └──────────────────┼──────────────────┘
-                          │
-                    ┌─────▼─────┐
-                    │PostgreSQL │
-                    │ Database  │
-                    └───────────┘
-```
+- أو إيقاف الخدمة مؤقتًا داخل ـ Pod.
 
-All services share the same database schema and can access each other's data through the database, enabling seamless integration while maintaining service independence. 
+التعامل التلقائي:
+
+1. Kubernetes يعيد تشغيل الـ Pod تلقائيًا (Restart Policy).
+2. إذا كان هناك أكثر من Pod، يتم إعادة توجيه الطلبات إلى Pod المتبقي.
+3. Alertmanager يرسل تنبيه عند توقف الخدمة.
+
+### 2. تعطل خدمة API أو Image
+
+**الوصف:**
+- أحد البودات الخاصة بـ API أو Image Service يتوقف فجأة.
+- الطلبات الجديدة لا تستطيع الوصول إلى الخدمة المتوقفة.
+
+**كيفية المحاكاة:**
+```bash
+kubectl delete pod <pod-name> -n sre-app
+```
+**التعامل التلقائي:**
+- Deployment يعيد جدولة Pod جديد تلقائيًا.
+- **Liveness & Readiness Probes**:
+  - Kubernetes يتأكد أن الـ Pod الجديد جاهز قبل توجيه أي طلبات له.
+  - Pod الفاشل يُزال من Service endpoints.
+- الطلبات أثناء توقف Pod يتم توجيهها إلى البودات السليمة.
+- Alertmanager يرسل إشعار عند توقف Pod أو تجاوز Latency معين.
+### 3. ارتفاع مفاجئ في الطلبات على خدمة الصور (Image Service)
+
+**الوصف:**
+- زيادة مفاجئة في عدد الطلبات على خدمة الصور.
+- البودات الحالية لا تستطيع التعامل مع الضغط، مما يؤدي إلى تأخير أو فشل الطلبات.
+
+**كيفية المحاكاة:**
+- استخدام أداة ضغط مثل `hey` أو `ab` لمحاكاة زيادة عدد الطلبات
+**التعامل التلقائي:**
+- **HPA (Horizontal Pod Autoscaler)**:
+  - يقيس CPU أو Memory أو Requests لكل Pod.
+  - إذا تجاوزت القيمة المحددة، يقوم Kubernetes بزيادة عدد البودات تلقائيًا لتوزيع الحمل.
+- **PodDisruptionBudget** يضمن توفر الحد الأدنى من البودات أثناء التوسع أو الصيانة.
+- **Liveness & Readiness Probes** تمنع توجيه الطلبات إلى البودات غير الجاهزة.
+- Alertmanager يرسل إشعار إذا تجاوز Response Time أو Error Rate المحدد.
+
+## اقتراحات وتحسينات مستقبلية
+
+فيما يلي بعض النقاط التي يمكن تحسينها في المستقبل لتقوية الاعتمادية والأداء والنظام بشكل عام:
+
+- **جمع وتحليل الـ Logs بشكل متقدم:**  
+  إضافة **ELK stack** لجمع جميع Logs من الخدمات والبودات وتحليلها، مما يسهل التعرف على المشاكل والتصرف بسرعة.
+
+- **تحسين الاستجابة للتوسع:**  
+  إضافة مؤشرات مخصصة إضافية إلى **HPA**، مثل Requests per Second أو Queue Length، لتوسيع البودات بشكل أكثر ذكاءً وفق الطلب الفعلي.
+
+- **نسخ احتياطية لقاعدة البيانات:**  
+  تنفيذ استراتيجيات Backup & Restore فقد البيانات أثناء الفشل.
+
+- **اختبارات ضغط ومراقبة الأداء المستمرة:**  
+  إجراء Load Testing دوري على الخدمات الرئيسية لضمان أن النظام يتحمل الضغط، ومراقبة أداء HPA وProbes.
+
+- **أتمتة إعداد البيئة بالكامل:**  
+  كتابة سكربتات **CI/CD** لإنشاء Namespaces، Deployments، Secrets، وIngress تلقائيًا لتسهيل إعادة الإنتاج.
+
+- **تحسين الأمان:**  
+  - مراجعة دور الصلاحيات لكل ServiceAccount.  
+  - **Vault** لإدارة الأسرار وبيانات الاعتماد الحساسة:
+  - تخزين كلمات المرور، مفاتيح API، وبيانات الاتصال بشكل مشفر.
+  - التحكم بالوصول لكل خدمة عبر Roles وPolicies.
+  - تجديد ديناميكي للأسرار (Dynamic Secrets) لتقليل المخاطر عند التسريب.
+  - استخدام **Secrets Kubernetes** فقط للإشارات إلى Vault وليس لتخزين البيانات الحساسة مباشرة داخل الكلاستر.
+
+
+
+
+
